@@ -2,15 +2,18 @@
 //! relay's certificate inside it, and the wire frames inside that.
 
 use std::io::{Read, Write};
+use std::time::Duration;
 
 use alice_channel::noise::{Transport, MAX_MESSAGE};
 use alice_channel::{check_cert, connect_messages, ChannelError, MessageIo, PeerPolicy};
 use alice_identity::device_cert::DeviceCert;
 use alice_websocket::client::{Connection, Received};
-use alice_websocket::{MaskError, MaskSource, WsError};
+use alice_websocket::{ClosePayload, MaskError, MaskSource, WsError};
 
 use crate::anonymous_relay::RoomAlias;
 use crate::anonymous_relay_wire::{Frame, WireError};
+
+use super::Action;
 
 /// The longest encoded frame a [`RelayConnection`] sends or accepts: one encrypted message of the channel
 /// carries one frame ([`alice_channel::MAX_PAYLOAD`] bytes).
@@ -39,8 +42,20 @@ pub enum RelayConnectionError {
     },
     /// The relay sent a text message; the relay hop carries binary messages only.
     TextMessage,
-    /// The relay closed the WebSocket.
-    Closed,
+    /// The relay closed the WebSocket with `code`, or with a close frame without a code (`None`). Not to be
+    /// retried as is: 1008 is a refused handshake or frame, 1011 a fault of the relay.
+    Closed {
+        /// The close code, `None` for a close frame without one.
+        code: Option<u16>,
+    },
+    /// The relay closed the WebSocket with a code that asks to come back later: 1012 (service restart),
+    /// 1013 (try again later: the relay holds as many sockets or handshakes as it may) or 1014 (bad
+    /// gateway). The connection is not used again; open a new one after a wait ([`retry_later_delay`]).
+    /// [`RelayConnectionError::action`] is [`Action::RetryLater`].
+    TryLater {
+        /// The close code (1012, 1013 or 1014).
+        code: u16,
+    },
     /// An earlier send or receive did not finish; the connection is not used again.
     Poisoned,
 }
@@ -55,13 +70,62 @@ impl core::fmt::Display for RelayConnectionError {
             Self::Wire(e) => write!(f, "frame: {e:?}"),
             Self::TooLarge { len } => write!(f, "frame of {len} bytes over {MAX_FRAME_BYTES}"),
             Self::TextMessage => f.write_str("a text message on the relay hop"),
-            Self::Closed => f.write_str("the relay closed the connection"),
+            Self::Closed { code: Some(code) } => {
+                write!(f, "the relay closed the connection with code {code}")
+            }
+            Self::Closed { code: None } => {
+                f.write_str("the relay closed the connection without a code")
+            }
+            Self::TryLater { code } => write!(
+                f,
+                "the relay closed the connection with code {code}: try again later"
+            ),
             Self::Poisoned => f.write_str("an earlier operation did not finish"),
         }
     }
 }
 
 impl std::error::Error for RelayConnectionError {}
+
+impl RelayConnectionError {
+    /// What a client does about this error, when it is one the relay asked for: [`Action::RetryLater`]
+    /// for [`RelayConnectionError::TryLater`] (open a new connection after [`retry_later_delay`]), `None`
+    /// for every other error.
+    #[must_use]
+    pub const fn action(&self) -> Option<Action> {
+        match self {
+            Self::TryLater { .. } => Some(Action::RetryLater),
+            _ => None,
+        }
+    }
+}
+
+/// The longest wait [`retry_later_delay`] gives.
+const RETRY_LATER_CAP_SECS: u64 = 60;
+
+/// How long to wait before opening a new connection after `attempt` earlier tries that ended in
+/// [`RelayConnectionError::TryLater`] (0 for the first wait): one second doubled per earlier try, at most
+/// a minute. The relay sends no hint of how long its condition lasts; the same wait for every client
+/// makes them come back together, so a caller with many clients adds its own spread to it.
+#[must_use]
+pub const fn retry_later_delay(attempt: u32) -> Duration {
+    // 2^5 = 32 s is the last doubling under the cap; 2^6 = 64 s is past it (and the shift never overflows)
+    let secs = if attempt >= 6 {
+        RETRY_LATER_CAP_SECS
+    } else {
+        1u64 << attempt
+    };
+    Duration::from_secs(secs)
+}
+
+/// The error for a close the relay sent: [`RelayConnectionError::TryLater`] for 1012 / 1013 / 1014,
+/// [`RelayConnectionError::Closed`] with the code (or without one) for every other close
+fn close_error(payload: Option<&ClosePayload>) -> RelayConnectionError {
+    match payload.map(|p| p.code.to_u16()) {
+        Some(code @ 1012..=1014) => RelayConnectionError::TryLater { code },
+        code => RelayConnectionError::Closed { code },
+    }
+}
 
 /// A WebSocket error as this connection reports it: a failure of this side's mask source is
 /// [`RelayConnectionError::Mask`] (not something the relay did), every other one
@@ -95,7 +159,9 @@ impl<S: Read + Write, M: MaskSource> MessageIo for WsIo<'_, S, M> {
         match self.ws.recv_message(max) {
             Ok(Received::Binary(bytes)) => Ok(bytes),
             Ok(Received::Text(_)) => Err(self.keep(RelayConnectionError::TextMessage)),
-            Ok(_) => Err(self.keep(RelayConnectionError::Closed)),
+            Ok(Received::Close(payload)) => Err(self.keep(close_error(payload.as_ref()))),
+            // (`Received` is non-exhaustive: a kind added later ends the connection as before)
+            Ok(_) => Err(self.keep(RelayConnectionError::Closed { code: None })),
             Err(e) => Err(self.fail(e)),
         }
     }
@@ -114,7 +180,9 @@ impl<S, M> WsIo<'_, S, M> {
 
     fn keep(&mut self, e: RelayConnectionError) -> ChannelError {
         let kind = match &e {
-            RelayConnectionError::Closed => std::io::ErrorKind::UnexpectedEof,
+            RelayConnectionError::Closed { .. } | RelayConnectionError::TryLater { .. } => {
+                std::io::ErrorKind::UnexpectedEof
+            }
             _ => std::io::ErrorKind::InvalidData,
         };
         if self.failed.is_none() {
@@ -168,8 +236,9 @@ impl<S: Read + Write, M: MaskSource> RelayConnection<S, M> {
     /// `Rejected`) before anything is written; [`RelayConnectionError::WebSocket`] when the upgrade or the
     /// stream fails; [`RelayConnectionError::Mask`] when the mask source gives no key (for the upgrade's
     /// key nothing has been written); [`RelayConnectionError::Channel`] (`Noise`) when the relay does not finish the
-    /// handshake for that key; [`RelayConnectionError::TextMessage`] / [`RelayConnectionError::Closed`]
-    /// for a text message or a close during the handshake.
+    /// handshake for that key; [`RelayConnectionError::TextMessage`] for a text message during the
+    /// handshake; [`RelayConnectionError::TryLater`] for a close 1012 / 1013 / 1014 during it (open again
+    /// after [`retry_later_delay`]) and [`RelayConnectionError::Closed`] for any other close.
     pub fn open(
         stream: S,
         host: &str,
@@ -236,8 +305,9 @@ impl<S: Read + Write, M: MaskSource> RelayConnection<S, M> {
     /// # Errors
     ///
     /// [`RelayConnectionError::Wire`] when the decrypted bytes are not exactly one frame (the connection
-    /// stays usable: the channel is in step); [`RelayConnectionError::Closed`] when the relay closed the
-    /// WebSocket; [`RelayConnectionError::WebSocket`] / [`RelayConnectionError::Channel`] /
+    /// stays usable: the channel is in step); [`RelayConnectionError::TryLater`] when the relay closed the
+    /// WebSocket with 1012 / 1013 / 1014 and [`RelayConnectionError::Closed`] with any other close (the
+    /// connection is poisoned); [`RelayConnectionError::WebSocket`] / [`RelayConnectionError::Channel`] /
     /// [`RelayConnectionError::TextMessage`] / [`RelayConnectionError::Mask`] (the mask source failed for
     /// the pong or the close echo the WebSocket answers with) (the connection is poisoned, except for a
     /// read timeout, which leaves it usable); [`RelayConnectionError::Poisoned`].
@@ -253,9 +323,14 @@ impl<S: Read + Write, M: MaskSource> RelayConnection<S, M> {
                 self.poisoned = true;
                 return Err(RelayConnectionError::TextMessage);
             }
+            Ok(Received::Close(payload)) => {
+                self.poisoned = true;
+                return Err(close_error(payload.as_ref()));
+            }
+            // (`Received` is non-exhaustive: a kind added later ends the connection as before)
             Ok(_) => {
                 self.poisoned = true;
-                return Err(RelayConnectionError::Closed);
+                return Err(RelayConnectionError::Closed { code: None });
             }
             Err(e) => {
                 if !is_timeout(&e) {

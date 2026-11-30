@@ -55,7 +55,7 @@ mod http;
 mod kept;
 
 #[cfg(feature = "anonymous-relay-client")]
-pub use connection::{RelayConnection, RelayConnectionError, MAX_FRAME_BYTES};
+pub use connection::{retry_later_delay, RelayConnection, RelayConnectionError, MAX_FRAME_BYTES};
 #[cfg(feature = "anonymous-relay-client")]
 pub use http::{fetch_relay_cert, fetch_relay_revocations, FetchError, MAX_RELAY_RESPONSE_HEAD};
 // the revocation body needs no feature (a relay serves it without this client): re-exported here so the

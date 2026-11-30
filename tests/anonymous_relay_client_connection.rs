@@ -31,13 +31,13 @@ use alice_sync::anonymous_relay::{
     AnonymousRelayCore, ConnId, Limits, RoomAlias, RoomToken, SenderTag,
 };
 use alice_sync::anonymous_relay_client::{
-    fetch_relay_cert, fetch_relay_revocations, DelegatedListResponse, Event, FetchError,
-    RelayClient, RelayConnection, RelayConnectionError, MAX_RELAY_DELEGATED_REVOCATIONS_LEN,
-    MAX_RELAY_REVOCATIONS_LEN, MAX_RELAY_REVOCATION_IDS,
+    fetch_relay_cert, fetch_relay_revocations, retry_later_delay, Action, DelegatedListResponse,
+    Event, FetchError, RelayClient, RelayConnection, RelayConnectionError,
+    MAX_RELAY_DELEGATED_REVOCATIONS_LEN, MAX_RELAY_REVOCATIONS_LEN, MAX_RELAY_REVOCATION_IDS,
 };
 use alice_sync::anonymous_relay_wire::Frame;
 use alice_websocket::{
-    Frame as WsFrame, HandshakeRequest, HandshakeResponse, MaskError, MaskSource, Opcode,
+    CloseCode, Frame as WsFrame, HandshakeRequest, HandshakeResponse, MaskError, MaskSource, Opcode,
 };
 
 const ROOM: RoomAlias = RoomAlias::from_raw([0x41; 32]);
@@ -952,4 +952,139 @@ fn a_read_timeout_does_not_poison_the_connection() {
         vec![client.bind(), client.read_log(0), client.leave()],
         "the relay received the client's frames byte for byte, in order"
     );
+}
+
+/// The relay closes the WebSocket with `code` (`None`: a close frame without a code), either before the
+/// anonymous handshake (`after_handshake` false: the upgrade is answered, then the close comes where the
+/// handshake's answer would) or after it. Waits for the client's close echo, so the client has read the
+/// close before the server drops the socket
+fn close_relay(listener: &TcpListener, code: Option<u16>, after_handshake: bool) {
+    let (mut stream, _) = listener.accept().unwrap();
+    stream.set_read_timeout(Some(TIMEOUT)).unwrap();
+    let head = read_head(&mut stream);
+    let request = HandshakeRequest::parse(&head).unwrap();
+    stream
+        .write_all(
+            HandshakeResponse::from_key(&request.key)
+                .to_http()
+                .as_bytes(),
+        )
+        .unwrap();
+    let mut ws = ServerWs {
+        stream,
+        buf: Vec::new(),
+    };
+    if after_handshake {
+        accept_messages(&mut ws, &relay_static()).unwrap();
+    } else {
+        // the client's first handshake message is read and not answered
+        ws.read_message(MAX_MESSAGE).unwrap();
+    }
+    ws.stream
+        .write_all(&WsFrame::close(code.map(CloseCode::from_u16), "").serialize())
+        .unwrap();
+    // the client answers the close with its own (read as the end of the messages)
+    assert_eq!(ws.read_message(MAX_MESSAGE), None);
+}
+
+/// Open a connection to [`close_relay`] and return what `open`, then (when it opened) the first and
+/// second `recv`, gave
+fn closed_by_relay(
+    code: Option<u16>,
+    after_handshake: bool,
+) -> Result<(RelayConnectionError, RelayConnectionError), RelayConnectionError> {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let stream = connect(&listener);
+    let server = std::thread::spawn(move || close_relay(&listener, code, after_handshake));
+    let opened = RelayConnection::open(
+        stream,
+        "relay.test",
+        ROOM,
+        &relay_cert(),
+        &policy(&operator()),
+        CountingMask(1),
+    );
+    let result = opened.map(|mut conn| {
+        let first = conn.recv().unwrap_err();
+        let second = conn.recv().unwrap_err();
+        (first, second)
+    });
+    server.join().unwrap();
+    result
+}
+
+/// Close codes 1012 (service restart), 1013 (try again later) and 1014 (bad gateway) say the condition
+/// passes with time: the connection reports `TryLater` with the code, whose action is `RetryLater`, and
+/// the connection is not used again (a new one is opened after the wait). The relay host sends 1013 when
+/// it holds as many sockets or handshakes as it may
+#[test]
+fn a_close_that_asks_to_try_later_is_try_later_with_its_code() {
+    for code in [1012u16, 1013, 1014] {
+        let (first, second) = closed_by_relay(Some(code), true).expect("the handshake finished");
+        assert!(
+            matches!(first, RelayConnectionError::TryLater { code: c } if c == code),
+            "{code}: {first:?}"
+        );
+        assert_eq!(first.action(), Some(Action::RetryLater), "{code}");
+        assert!(
+            matches!(second, RelayConnectionError::Poisoned),
+            "{code}: {second:?}"
+        );
+    }
+}
+
+/// The same close before the handshake finished (the relay host refuses the socket or the handshake for
+/// its limits): `open` reports `TryLater`
+#[test]
+fn a_try_later_close_during_the_handshake_is_try_later() {
+    for code in [1012u16, 1013, 1014] {
+        let err = closed_by_relay(Some(code), false).unwrap_err();
+        assert!(
+            matches!(err, RelayConnectionError::TryLater { code: c } if c == code),
+            "{code}: {err:?}"
+        );
+        assert_eq!(err.action(), Some(Action::RetryLater), "{code}");
+    }
+}
+
+/// Any other close keeps its code (1008: the relay refused the handshake or a frame, not to be retried
+/// as is; 1000: a normal close), and a close frame without a code says so; none of them is `RetryLater`
+#[test]
+fn another_close_keeps_its_code_and_is_not_retry_later() {
+    for code in [1000u16, 1008, 1009, 1011] {
+        let (first, _) = closed_by_relay(Some(code), true).expect("the handshake finished");
+        assert!(
+            matches!(first, RelayConnectionError::Closed { code: Some(c) } if c == code),
+            "{code}: {first:?}"
+        );
+        assert_eq!(first.action(), None, "{code}");
+        let err = closed_by_relay(Some(code), false).unwrap_err();
+        assert!(
+            matches!(err, RelayConnectionError::Closed { code: Some(c) } if c == code),
+            "{code} during the handshake: {err:?}"
+        );
+    }
+    let (first, _) = closed_by_relay(None, true).expect("the handshake finished");
+    assert!(
+        matches!(first, RelayConnectionError::Closed { code: None }),
+        "{first:?}"
+    );
+    assert_eq!(first.action(), None);
+}
+
+/// The wait before the next try after a `TryLater`: one second doubled per earlier try, at most a
+/// minute (oracle: the table written out, 2^attempt seconds capped at 60)
+#[test]
+fn the_retry_later_delay_doubles_from_one_second_up_to_a_minute() {
+    let expected = [1u64, 2, 4, 8, 16, 32, 60, 60, 60];
+    for (attempt, secs) in expected.iter().enumerate() {
+        assert_eq!(
+            retry_later_delay(u32::try_from(attempt).unwrap()),
+            Duration::from_secs(*secs),
+            "attempt {attempt}"
+        );
+    }
+    // far past the cap, and at the end of the range: no overflow
+    assert_eq!(retry_later_delay(64), Duration::from_secs(60));
+    assert_eq!(retry_later_delay(u32::MAX), Duration::from_secs(60));
 }

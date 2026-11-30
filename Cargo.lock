@@ -192,7 +192,7 @@ dependencies = [
 
 [[package]]
 name = "alice-sync"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "alice-analytics",
  "alice-auth",
@@ -218,8 +218,8 @@ dependencies = [
 
 [[package]]
 name = "alice-websocket"
-version = "3.0.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-WebSocket?branch=main#705a5aa0b299b88dc697526d162ab3b5cf4a77d8"
+version = "3.1.0"
+source = "git+https://github.com/ext-sakamoro/ALICE-WebSocket?branch=main#401893d8bd86d4cd0525ea7df598c6338459db2c"
 
 [[package]]
 name = "alice-zip"
