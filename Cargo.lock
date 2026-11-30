@@ -64,11 +64,11 @@ dependencies = [
 [[package]]
 name = "alice-auth"
 version = "0.6.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-Auth?branch=main#2a24fd7420335004dae4f409a16c578d9795834f"
+source = "git+https://github.com/ext-sakamoro/ALICE-Auth?branch=main#944bc76b31fbaf785b13b648260e205b890d1f13"
 dependencies = [
  "ed25519-dalek",
  "getrandom 0.2.17",
- "sha2",
+ "sha2 0.10.9",
  "subtle",
  "zeroize",
 ]
@@ -87,7 +87,7 @@ dependencies = [
 [[package]]
 name = "alice-channel"
 version = "0.1.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-Channel?branch=main#b3c9a0bc17ca947be7598b27ced5bbe44d52cd27"
+source = "git+https://github.com/ext-sakamoro/ALICE-Channel?branch=main#311e7a4331ea1bdf8bf27a1183c152b1bcb2daac"
 dependencies = [
  "alice-crypto",
  "alice-identity",
@@ -107,8 +107,8 @@ dependencies = [
 
 [[package]]
 name = "alice-crypto"
-version = "0.7.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-Crypto?branch=main#2756788e1d5b71a740962db5cac75493364fae09"
+version = "0.7.1"
+source = "git+https://github.com/ext-sakamoro/ALICE-Crypto?branch=main#0d3fc5ef083e2d3d37c1960d188245ecfdb6067e"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -118,7 +118,7 @@ dependencies = [
  "getrandom 0.2.17",
  "hkdf",
  "hmac",
- "sha2",
+ "sha2 0.10.9",
  "x25519-dalek",
  "zeroize",
 ]
@@ -153,7 +153,7 @@ source = "git+https://github.com/ext-sakamoro/ALICE-DetMath?branch=main#6269efc2
 [[package]]
 name = "alice-identity"
 version = "4.0.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-Identity?branch=main#dc5f8441cb46c70db1aaa4a2ffe2215687cb6387"
+source = "git+https://github.com/ext-sakamoro/ALICE-Identity?branch=main#da37e9b27b223a8e50faf04158faa61e0e43c075"
 dependencies = [
  "alice-crypto",
  "alice-sign",
@@ -173,7 +173,7 @@ version = "4.0.0"
 source = "git+https://github.com/ext-sakamoro/ALICE-Physics?branch=main#5e23fdf18315958031418d20111779a9faf2170a"
 dependencies = [
  "alice-det-math",
- "sha2",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -183,11 +183,11 @@ source = "git+https://github.com/ext-sakamoro/ALICE-Serial?branch=main#38f306c2a
 
 [[package]]
 name = "alice-sign"
-version = "0.1.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-Sign?branch=main#62f22c538ef07c1c4266d2e024606dadb6852680"
+version = "0.2.0"
+source = "git+https://github.com/ext-sakamoro/ALICE-Sign?branch=main#bb9637e2172c71d99616f61b4034ee9dc43af562"
 dependencies = [
  "ed25519-dalek",
- "sha2",
+ "sha2 0.11.2",
 ]
 
 [[package]]
@@ -210,7 +210,7 @@ dependencies = [
  "numpy",
  "pyo3",
  "serde",
- "sha2",
+ "sha2 0.10.9",
  "tempfile",
  "tokio",
  "wide",
@@ -231,7 +231,7 @@ dependencies = [
  "libm",
  "rand",
  "rand_chacha",
- "sha2",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -688,14 +688,14 @@ dependencies = [
 
 [[package]]
 name = "curve25519-dalek"
-version = "4.1.3"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "97fb8b7c4503de7d6ae7b42ab72a5a59857b4c937ec27a3d4539dba95b5ab2be"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
 dependencies = [
  "cfg-if",
- "cpufeatures 0.2.17",
+ "cpufeatures 0.3.1",
  "curve25519-dalek-derive",
- "digest 0.10.7",
+ "digest 0.11.3",
  "fiat-crypto",
  "rustc_version",
  "subtle",
@@ -737,22 +737,22 @@ dependencies = [
 
 [[package]]
 name = "ed25519"
-version = "2.2.3"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "115531babc129696a58c64a4fef0a8bf9e9698629fb97e9e40767d235cfbcd53"
+checksum = "29fcf32e6c73d1079f83ab4d782de2d81620346a5f38c6237a86a22f8368980a"
 dependencies = [
  "signature",
 ]
 
 [[package]]
 name = "ed25519-dalek"
-version = "2.2.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "70e796c081cee67dc755e1a36a0a172b897fab85fc3f6bc48307991f64e4eca9"
+checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
 dependencies = [
  "curve25519-dalek",
  "ed25519",
- "sha2",
+ "sha2 0.11.2",
  "subtle",
  "zeroize",
 ]
@@ -776,7 +776,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -787,9 +787,9 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "fiat-crypto"
-version = "0.2.9"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
+checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
 name = "find-msvc-tools"
@@ -1008,7 +1008,7 @@ checksum = "3640c1c38b8e4e43584d8df18be5fc6b0aa314ce6ebf51b53313d4306cca8e46"
 dependencies = [
  "hermit-abi",
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1265,7 +1265,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "346f04948ba92c43e8469c1ee6736c7563d71012b17d40745260fe106aac2166"
 dependencies = [
  "base64ct",
- "rand_core",
+ "rand_core 0.6.4",
  "subtle",
 ]
 
@@ -1485,7 +1485,7 @@ checksum = "e058c7de0b26af77780c769414d6257830bb240f3c38477dbc2c16e5f54d6d4c"
 dependencies = [
  "libc",
  "rand_chacha",
- "rand_core",
+ "rand_core 0.6.4",
 ]
 
 [[package]]
@@ -1495,7 +1495,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e6c10a63a0fa32252be49d21e7709d4d4baf8d231c2dbce1eaa8141b9b127d88"
 dependencies = [
  "ppv-lite86",
- "rand_core",
+ "rand_core 0.6.4",
 ]
 
 [[package]]
@@ -1506,6 +1506,12 @@ checksum = "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c"
 dependencies = [
  "getrandom 0.2.17",
 ]
+
+[[package]]
+name = "rand_core"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
 name = "rawpointer"
@@ -1635,7 +1641,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1729,6 +1735,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha2"
+version = "0.11.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5b0e5c7d67bc53f435386b2130fdc900488c5703770f6d8a4633060e34288a27"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.1",
+ "digest 0.11.3",
+]
+
+[[package]]
 name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1746,9 +1763,9 @@ dependencies = [
 
 [[package]]
 name = "signature"
-version = "2.2.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
+checksum = "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
 
 [[package]]
 name = "simd-adler32"
@@ -1847,7 +1864,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2208,12 +2225,12 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 
 [[package]]
 name = "x25519-dalek"
-version = "2.0.1"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c7e468321c81fb07fa7f4c636c3972b9100f0346e5b6a9f2bd0603a52f7ed277"
+checksum = "e7e8131a03190127fb2263afc72b322ecadae46b6ff8c6f399ff5d02f5559af6"
 dependencies = [
  "curve25519-dalek",
- "rand_core",
+ "rand_core 0.10.1",
 ]
 
 [[package]]
