@@ -1183,7 +1183,7 @@ pub extern "C" fn as_sync_vec3_hash(x: f32, y: f32, z: f32) -> u64 {
 
 #[no_mangle]
 pub extern "C" fn as_sync_version() -> u32 {
-    // major * 10000 + minor * 100 + patch, from Cargo.toml (0.9.0 -> 900)
+    // major * 10000 + minor * 100 + patch, from Cargo.toml (0.10.0 -> 1000)
     ffi_guard(0, || VERSION_CODE)
 }
 
@@ -1437,7 +1437,7 @@ mod tests {
 
     #[test]
     fn test_ffi_version() {
-        assert_eq!(as_sync_version(), 900);
+        assert_eq!(as_sync_version(), 1000);
     }
 
     #[test]

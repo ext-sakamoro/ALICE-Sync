@@ -86,8 +86,8 @@ dependencies = [
 
 [[package]]
 name = "alice-channel"
-version = "0.1.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-Channel?branch=main#c3880e378658f4a803587a5eda9b8df245f5f16b"
+version = "0.2.0"
+source = "git+https://github.com/ext-sakamoro/ALICE-Channel?branch=main#4661d6699be2f35387721e341fa919f6dded6ada"
 dependencies = [
  "alice-crypto",
  "alice-identity",
@@ -192,7 +192,7 @@ dependencies = [
 
 [[package]]
 name = "alice-sync"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "alice-analytics",
  "alice-auth",
