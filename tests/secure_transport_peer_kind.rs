@@ -35,11 +35,11 @@ const SERVICE: &str = "relay";
 
 /// The operator's master key and the person's master key of the fixture (fixed seeds: test only)
 fn operator() -> KeyPair {
-    KeyPair::from_seed([0x31; 32])
+    KeyPair::from_seed(&[0x31; 32])
 }
 
 fn person_master() -> KeyPair {
-    KeyPair::from_seed([0x41; 32])
+    KeyPair::from_seed(&[0x41; 32])
 }
 
 fn person_did() -> Did {
@@ -48,12 +48,12 @@ fn person_did() -> Did {
 
 /// The service's credential: its signing key and Noise static key under a 30-day service certificate
 fn service_credential() -> Credential {
-    let key = KeyPair::from_seed([0x32; 32]);
+    let key = KeyPair::from_seed(&[0x32; 32]);
     let noise = Keypair::from_secret([0x33; 32]);
     let cert = issue_service_cert(
         &operator(),
         SERVICE,
-        key.public().0,
+        *key.public().as_bytes(),
         noise.public(),
         ISSUED,
         ISSUED + SERVICE_CERT_MAX_LIFETIME_SECS,
@@ -63,12 +63,12 @@ fn service_credential() -> Credential {
 }
 
 fn person_credential() -> Credential {
-    let key = KeyPair::from_seed([0x42; 32]);
+    let key = KeyPair::from_seed(&[0x42; 32]);
     let noise = Keypair::from_secret([0x43; 32]);
     let cert = DeviceCert::issue(
         &person_master(),
         &person_did(),
-        key.public().0,
+        *key.public().as_bytes(),
         noise.public(),
         ISSUED,
         ISSUED + 365 * 86_400,

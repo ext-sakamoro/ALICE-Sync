@@ -318,7 +318,8 @@ pub unsafe extern "C" fn as_sync_trust_free(ptr: *mut AsSyncTrust) {
 }
 
 /// Trusts the 32-byte master key `master` for the subject `subject` (`subject_len` bytes of UTF-8,
-/// `did:method:id`). Returns 0, or -1 for a null pointer or a subject that is not UTF-8.
+/// `did:method:id`). Returns 0, or -1 for a null pointer, a subject that is not UTF-8, or a key that is
+/// not a valid Ed25519 public key (off the curve, non-canonical or small order).
 #[no_mangle]
 pub unsafe extern "C" fn as_sync_trust_add(
     ptr: *mut AsSyncTrust,
@@ -336,7 +337,11 @@ pub unsafe extern "C" fn as_sync_trust_add(
         };
         let mut key = [0u8; 32];
         key.copy_from_slice(std::slice::from_raw_parts(master, 32));
-        (*ptr).0.push((text.to_owned(), alice_sign::PublicKey(key)));
+        // (bytes that are not a valid public key: off the curve, non-canonical or small order)
+        let Ok(master) = alice_sign::PublicKey::from_bytes(&key) else {
+            return -1;
+        };
+        (*ptr).0.push((text.to_owned(), master));
         0
     })
 }
@@ -364,7 +369,7 @@ pub unsafe extern "C" fn as_sync_node_with_author(
         ))
         .map_err(|e| e.to_string())
         .and_then(|c| {
-            crate::authorship::Author::new(alice_sign::KeyPair::from_seed(seed), c)
+            crate::authorship::Author::new(alice_sign::KeyPair::from_seed(&seed), c)
                 .map_err(|e| e.to_string())
         });
         match made {
@@ -1231,13 +1236,13 @@ mod tests {
 
     /// A device certificate (layout version 2) and the seed of the device key it names
     fn ffi_party(seed: u8, name: &str) -> (alice_sign::KeyPair, Vec<u8>, [u8; 32]) {
-        let master = alice_sign::KeyPair::from_seed([seed; 32]);
+        let master = alice_sign::KeyPair::from_seed(&[seed; 32]);
         let device_seed = [seed.wrapping_add(100); 32];
-        let device = alice_sign::KeyPair::from_seed(device_seed);
+        let device = alice_sign::KeyPair::from_seed(&device_seed);
         let cert = alice_identity::device_cert::DeviceCert::issue(
             &master,
             &alice_identity::did::Did::parse(&format!("did:alice:{name}")).unwrap(),
-            device.public().0,
+            *device.public().as_bytes(),
             [0x4e; 32],
             1_800_000_000,
             1_800_086_400,
@@ -1304,8 +1309,24 @@ mod tests {
                 -3
             );
             assert_eq!(as_sync_node_world_hash(node_b), before);
+            // a small-order master key (the identity point) is refused and trusts nothing
+            let mut weak = [0u8; 32];
+            weak[0] = 1;
             assert_eq!(
-                as_sync_trust_add(trust, subject.as_ptr(), 15, master_a.public().0.as_ptr()),
+                as_sync_trust_add(trust, subject.as_ptr(), 15, weak.as_ptr()),
+                -1
+            );
+            assert_eq!(
+                as_sync_node_receive(node_b, bytes, len, trust, 1_800_000_100),
+                -3
+            );
+            assert_eq!(
+                as_sync_trust_add(
+                    trust,
+                    subject.as_ptr(),
+                    15,
+                    master_a.public().as_bytes().as_ptr()
+                ),
                 0
             );
             assert_eq!(

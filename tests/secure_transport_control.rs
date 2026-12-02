@@ -31,7 +31,7 @@ struct Device {
 
 fn device(seed: u8, name: &str) -> Device {
     Device {
-        master: KeyPair::from_seed([seed; 32]),
+        master: KeyPair::from_seed(&[seed; 32]),
         seed,
         did: Did::parse(&format!("did:alice:{name}")).unwrap(),
     }
@@ -39,12 +39,12 @@ fn device(seed: u8, name: &str) -> Device {
 
 impl Device {
     fn credential(&self) -> Credential {
-        let key = KeyPair::from_seed([self.seed.wrapping_add(100); 32]);
+        let key = KeyPair::from_seed(&[self.seed.wrapping_add(100); 32]);
         let noise = Keypair::from_secret([self.seed.wrapping_add(200); 32]);
         let cert = DeviceCert::issue(
             &self.master,
             &self.did,
-            key.public().0,
+            *key.public().as_bytes(),
             noise.public(),
             ISSUED,
             EXPIRES,

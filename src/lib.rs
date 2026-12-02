@@ -42,10 +42,10 @@
 //!
 //! // each node's events are signed by its device key, certified by its owner's master key
 //! fn author(seed: u8, name: &str) -> (Author, PublicKey) {
-//!     let master = KeyPair::from_seed([seed; 32]);
-//!     let device = KeyPair::from_seed([seed + 100; 32]);
+//!     let master = KeyPair::from_seed(&[seed; 32]);
+//!     let device = KeyPair::from_seed(&[seed + 100; 32]);
 //!     let did = Did::parse(&format!("did:alice:{name}")).unwrap();
-//!     let cert = DeviceCert::issue(&master, &did, device.public().0, [0; 32], 0, u64::MAX)
+//!     let cert = DeviceCert::issue(&master, &did, *device.public().as_bytes(), [0; 32], 0, u64::MAX)
 //!         .unwrap();
 //!     (Author::new(device, cert).unwrap(), master.public())
 //! }

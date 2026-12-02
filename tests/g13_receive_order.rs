@@ -555,12 +555,12 @@ fn signed_node(seed: u8) -> Node {
 }
 
 fn credential(seed: u8) -> (KeyPair, DeviceCert) {
-    let master = KeyPair::from_seed([seed; 32]);
-    let key = KeyPair::from_seed([seed.wrapping_add(100); 32]);
+    let master = KeyPair::from_seed(&[seed; 32]);
+    let key = KeyPair::from_seed(&[seed.wrapping_add(100); 32]);
     let cert = DeviceCert::issue(
         &master,
         &Did::parse(&format!("did:alice:n{seed}")).unwrap(),
-        key.public().0,
+        *key.public().as_bytes(),
         [0x4e; 32],
         1_800_000_000,
         1_800_086_400,
@@ -576,7 +576,7 @@ fn trusting(seeds: &[u8]) -> Trust {
             .map(|&s| {
                 (
                     format!("did:alice:n{s}"),
-                    KeyPair::from_seed([s; 32]).public(),
+                    KeyPair::from_seed(&[s; 32]).public(),
                 )
             })
             .collect(),

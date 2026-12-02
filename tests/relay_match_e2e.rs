@@ -62,12 +62,12 @@ fn pressed(player: u8, f: u64) -> u32 {
 }
 
 fn device(seed: u8, name: &str) -> DeviceCert {
-    let master = KeyPair::from_seed([seed; 32]);
-    let device = KeyPair::from_seed([seed + 100; 32]);
+    let master = KeyPair::from_seed(&[seed; 32]);
+    let device = KeyPair::from_seed(&[seed + 100; 32]);
     DeviceCert::issue(
         &master,
         &Did::parse(&format!("did:alice:{name}")).unwrap(),
-        device.public().0,
+        *device.public().as_bytes(),
         [0x4e; 32],
         1_800_000_000,
         1_800_086_400,

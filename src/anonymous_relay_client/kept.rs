@@ -764,14 +764,19 @@ mod tests {
 
     /// Test fixtures, never production keys
     fn master() -> KeyPair {
-        KeyPair::from_seed([0x5a; 32])
+        KeyPair::from_seed(&[0x5a; 32])
     }
     fn delegate_key() -> KeyPair {
-        KeyPair::from_seed([0x21; 32])
+        KeyPair::from_seed(&[0x21; 32])
     }
     fn delegate() -> DeviceCert {
-        issue_revocation_delegate(&master(), delegate_key().public().0, T0, T0 + 7 * 86_400)
-            .unwrap()
+        issue_revocation_delegate(
+            &master(),
+            *delegate_key().public().as_bytes(),
+            T0,
+            T0 + 7 * 86_400,
+        )
+        .unwrap()
     }
     fn list(seq: u64) -> RevocationList {
         RevocationList::issue(&delegate_key(), seq, T0 + 10, &[]).unwrap()

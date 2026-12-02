@@ -64,7 +64,7 @@ const LIMITS: Limits = Limits {
 
 /// Test-only operator master key: a fixed seed, so the test never touches a real operator key
 fn operator() -> KeyPair {
-    KeyPair::from_seed([0x5a; 32])
+    KeyPair::from_seed(&[0x5a; 32])
 }
 
 /// The relay's Noise static key (test-only, fixed)
@@ -74,11 +74,11 @@ fn relay_static() -> Keypair {
 
 /// The relay's service certificate, signed by the test operator
 fn relay_cert() -> DeviceCert {
-    let signing = KeyPair::from_seed([0x33; 32]);
+    let signing = KeyPair::from_seed(&[0x33; 32]);
     issue_service_cert(
         &operator(),
         "relay",
-        signing.public().0,
+        *signing.public().as_bytes(),
         relay_static().public(),
         ISSUED,
         ISSUED + 86_400,
@@ -364,7 +364,7 @@ fn a_relay_under_another_operator_key_is_refused_before_any_byte_is_sent() {
         s.read_to_end(&mut all).unwrap();
         all.len()
     });
-    let other_operator = KeyPair::from_seed([0x5b; 32]);
+    let other_operator = KeyPair::from_seed(&[0x5b; 32]);
     let result = RelayConnection::open(
         stream,
         "relay.test",
@@ -638,12 +638,12 @@ fn fetch_relay_cert_refuses_a_transfer_coding_and_a_malformed_head() {
 
 /// The operator's delegate key (test-only, fixed) and its certificate, epoch ISSUED
 fn revocation_delegate_key() -> KeyPair {
-    KeyPair::from_seed([0x21; 32])
+    KeyPair::from_seed(&[0x21; 32])
 }
 fn revocation_delegate() -> DeviceCert {
     issue_revocation_delegate(
         &operator(),
-        revocation_delegate_key().public().0,
+        *revocation_delegate_key().public().as_bytes(),
         ISSUED,
         ISSUED + 7 * 86_400,
     )
@@ -685,7 +685,7 @@ fn fetch_relay_revocations_reads_a_200_body_as_the_list_unverified() {
     // returned as decoded, not verified: a list under another key decodes, and only the caller's check
     // under the operator key refuses it
     let foreign = DelegatedListResponse {
-        list: RevocationList::issue(&KeyPair::from_seed([0x0f; 32]), 1, ISSUED, &[]).unwrap(),
+        list: RevocationList::issue(&KeyPair::from_seed(&[0x0f; 32]), 1, ISSUED, &[]).unwrap(),
         delegate: revocation_delegate(),
     }
     .to_bytes()

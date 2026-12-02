@@ -30,8 +30,8 @@ source = "git+https://github.com/ext-sakamoro/ALICE-DetMath?branch=main#6269efc2
 
 [[package]]
 name = "alice-identity"
-version = "4.0.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-Identity?branch=main#da37e9b27b223a8e50faf04158faa61e0e43c075"
+version = "5.0.0"
+source = "git+https://github.com/ext-sakamoro/ALICE-Identity?branch=main#a376866afb4829decbd53de2f63546b7591aa560"
 dependencies = [
  "alice-crypto",
  "alice-sign",
@@ -39,8 +39,8 @@ dependencies = [
 
 [[package]]
 name = "alice-sign"
-version = "0.2.0"
-source = "git+https://github.com/ext-sakamoro/ALICE-Sign?branch=main#bb9637e2172c71d99616f61b4034ee9dc43af562"
+version = "0.3.1"
+source = "git+https://github.com/ext-sakamoro/ALICE-Sign?branch=main#2de677c698e38f66cbc0912604d1ed8df40ad1a9"
 dependencies = [
  "ed25519-dalek",
  "sha2 0.11.2",

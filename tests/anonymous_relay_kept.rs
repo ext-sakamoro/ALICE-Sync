@@ -37,19 +37,19 @@ const WINDOW: u64 = 86_400;
 const NOW: u64 = T0 + 20;
 
 fn master() -> KeyPair {
-    KeyPair::from_seed([0x5a; 32])
+    KeyPair::from_seed(&[0x5a; 32])
 }
 fn other_master() -> KeyPair {
-    KeyPair::from_seed([0x5b; 32])
+    KeyPair::from_seed(&[0x5b; 32])
 }
 fn delegate_key(n: u8) -> KeyPair {
-    KeyPair::from_seed([0x20 + n; 32])
+    KeyPair::from_seed(&[0x20 + n; 32])
 }
 /// A delegate certificate for key `n`, epoch `epoch`, valid 7 days
 fn delegate(n: u8, epoch: u64) -> DeviceCert {
     issue_revocation_delegate(
         &master(),
-        delegate_key(n).public().0,
+        *delegate_key(n).public().as_bytes(),
         epoch,
         epoch + 7 * 86_400,
     )
@@ -66,7 +66,7 @@ fn relay_cert() -> DeviceCert {
     issue_service_cert(
         &master(),
         "relay",
-        KeyPair::from_seed([0x33; 32]).public().0,
+        *KeyPair::from_seed(&[0x33; 32]).public().as_bytes(),
         [0x07; 32],
         T0,
         T0 + 86_400,

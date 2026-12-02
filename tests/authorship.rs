@@ -29,13 +29,13 @@ struct Party {
 }
 
 fn party(seed: u8, name: &str) -> Party {
-    let master = KeyPair::from_seed([seed; 32]);
-    let key = KeyPair::from_seed([seed.wrapping_add(100); 32]);
+    let master = KeyPair::from_seed(&[seed; 32]);
+    let key = KeyPair::from_seed(&[seed.wrapping_add(100); 32]);
     let did = Did::parse(&format!("did:alice:{name}")).unwrap();
     let cert = DeviceCert::issue(
         &master,
         &did,
-        key.public().0,
+        *key.public().as_bytes(),
         [0x4e; 32],
         1_800_000_000,
         1_800_086_400,
@@ -126,7 +126,7 @@ fn the_origin_is_the_certificates_device_id() {
     let other = DeviceCert::issue(
         &a.master,
         a.cert.subject(),
-        KeyPair::from_seed([77; 32]).public().0,
+        *KeyPair::from_seed(&[77; 32]).public().as_bytes(),
         [0x4e; 32],
         1_800_000_000,
         1_800_086_400,

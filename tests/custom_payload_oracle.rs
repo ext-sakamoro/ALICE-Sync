@@ -218,13 +218,13 @@ impl TrustPolicy for Policy {
 }
 
 fn node(id: u64, seed: u8, name: &str) -> (Node, Policy) {
-    let master = KeyPair::from_seed([seed; 32]);
-    let key = KeyPair::from_seed([seed + 100; 32]);
+    let master = KeyPair::from_seed(&[seed; 32]);
+    let key = KeyPair::from_seed(&[seed + 100; 32]);
     let did = Did::parse(&format!("did:alice:{name}")).unwrap();
     let cert = DeviceCert::issue(
         &master,
         &did,
-        key.public().0,
+        *key.public().as_bytes(),
         [0x4e; 32],
         1_800_000_000,
         1_800_086_400,

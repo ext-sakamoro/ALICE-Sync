@@ -606,12 +606,12 @@ pub(crate) mod testing {
 
     /// The author of seed `seed` (subject `did:alice:t<seed>`)
     pub(crate) fn author(seed: u8) -> Author {
-        let master = KeyPair::from_seed([seed; 32]);
-        let key = KeyPair::from_seed([seed.wrapping_add(100); 32]);
+        let master = KeyPair::from_seed(&[seed; 32]);
+        let key = KeyPair::from_seed(&[seed.wrapping_add(100); 32]);
         let cert = DeviceCert::issue(
             &master,
             &Did::parse(&format!("did:alice:t{seed}")).unwrap(),
-            key.public().0,
+            *key.public().as_bytes(),
             [0x4e; 32],
             1_800_000_000,
             1_800_086_400,
@@ -630,7 +630,7 @@ pub(crate) mod testing {
                 .map(|&s| {
                     (
                         format!("did:alice:t{s}"),
-                        KeyPair::from_seed([s; 32]).public(),
+                        KeyPair::from_seed(&[s; 32]).public(),
                     )
                 })
                 .collect(),
