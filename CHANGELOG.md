@@ -5,6 +5,7 @@ All notable changes to ALICE-Sync will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+- 依存: alice-physics の要求を `">=4, <6"` の範囲にする (lock は動かさない、build される版は変わらない) 4 と 5 の違いはこの crate が使わない型だけで、範囲にすると同じ git の取得元を使う他の crate と要求が食い違わない
 - 依存: lock の sha2 を 0.11.3 にする (0.11.2 は取り下げ済み、他の依存は動かさない) alice-channel は同じ移行の commit に合わせる
 - **Breaking:** 依存: alice-sign を 0.3、alice-identity を 5.0 に同時に上げる (公開 API に出る `KeyPair` / `PublicKey` / `DeviceCert` はその版の型になる) `PublicKey` は bytes から直接作れず、`from_bytes` が曲線外・非正規・小さい位数の鍵を拒む C の API `as_sync_trust_add` は、そうした鍵を -1 で拒み何も信頼しない (試験 `ffi` の小さい位数の鍵) 版を 0.10.0 にする (C の API が以前受け入れた鍵を拒むので破壊的、利用側は alice-sync "0.10" に上げる) alice-channel の要求は "0.2" (公開 API の型が変わった版) lock は alice-identity と alice-channel を同じ移行の commit に合わせ、`fuzz/Cargo.lock` も同じにする 試験と README の例は `KeyPair::from_seed(&seed)` と `as_bytes()` に移した
 - **Breaking:** 依存: alice-sign の要求を 0.2 に上げる (公開 API に出る `KeyPair` / `PublicKey` は 0.2 の型になる、このクレートのコードの変更は無い) lock は alice-sign 0.2.0 (bb9637e) / alice-identity 4.0.0 (da37e9b) / alice-channel 0.1.0 (311e7a4) / alice-crypto 0.7.1 (0d3fc5e) / alice-auth 0.6.0 (944bc76) / alice-codec 0.2.0 (78b283c、alice-db 0.7 を要求する版、差は Python の拡張と manifest だけ) に動き、curve25519-dalek は 4.1.3 から 5.1.0、ed25519-dalek は 3.0.0、x25519-dalek は 3.0.0 になる (RUSTSEC-2026-0620 の対象の版は lock に残らない) `SYNC_SEMANTICS_ID` は変わらない
