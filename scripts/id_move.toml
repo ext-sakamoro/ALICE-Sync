@@ -5,6 +5,9 @@ package = "alice-sync"
 manifest = "Cargo.toml"
 tags = ["v{version}"]
 
+[exempt]
+"PersistRecord::FORMAT_ID" = "the declaration of a trait another crate implements: each implementing type names its own record format, Sync holds no value of it and only compares the stored bytes with it"
+
 [[id]]
 path = "alice_sync::semantics::SYNC_SEMANTICS_ID"
 previous = "alice_sync::semantics::PREVIOUS_SYNC_SEMANTICS_IDS"
