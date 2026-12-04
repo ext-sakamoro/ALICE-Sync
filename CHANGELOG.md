@@ -71,6 +71,7 @@ All notable changes to ALICE-Sync will be documented in this file.
 - README の benchmark 節の測定環境の表記を機種名から `arm64` に変更 (数値は変更なし)
 - `clippy.toml` に ALICE-Law の G1 の禁止一覧 (f32 / f64 の超越関数 24 個と `sin_cos`、`powi`) と G10 の `Instant::now` / `SystemTime::now` / `RandomState::new` を `disallowed-methods` として追加 transport 層の単調時計の読み取りは `src/clock.rs` の 1 箇所に集め、その 1 箇所だけに理由つきの許可を置く `scripts/entropy_guard.py` (CI の `entropy-guard` job) が src/ の乱数・時計の使用を読み、`clock.rs` の 1 件以外を拒否する 挙動の変更なし
 - CI: libm を直接依存に足した時に G1 の禁止 (clippy.toml の `libm::` path と `scripts/libm_ban_check.py`) が無ければ失敗する検査 `scripts/libm_dependency_guard.py` (試験 `scripts/test_libm_dependency_guard.py`) を entropy-guard job と preflight に追加 (ALICE-DetMath と byte 一致)
+- `persist::PersistRecord` と `persist::Record<T>`: 他の crate の型 (答えの文字列を持つ記録など) を保存状態の中に置ける (単体でも `OrSet` / `LwwMap` / `LwwRegister` / `Option` の要素でも) 型は 32 byte の形式識別子を名乗り、自分の bytes を書く 読む側は保存された識別子を型の識別子と比べ、違えば `PersistError::Semantics` で両方を示して拒む (古い形の記録を今の形として読まない) 形式に tag 11 を足すだけで、既存の型の bytes と `SYNC_STATE_SEMANTICS_ID` / `SYNC_SEMANTICS_ID` は変わらない 記録を持たない以前の版がこの bytes を読むと、期待した型の tag の位置に 11 があるので `PersistError::WrongType` (`stored: 11`) で拒む (読み違えない)
 
 
 ### Fixed

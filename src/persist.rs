@@ -29,7 +29,7 @@
 //! | 4 | magic `ASYN` |
 //! | 2 | format version, `3` |
 //! | 32 | the writer's `SYNC_STATE_SEMANTICS_ID` |
-//! | 1 | type tag (`1` Fixed, `2` Vec3Fixed, `3` Entity, `4` WorldState, `5` LwwRegister, `6` u64, `7` bool, `8` Option, `9` OrSet, `10` LwwMap) |
+//! | 1 | type tag (`1` Fixed, `2` Vec3Fixed, `3` Entity, `4` WorldState, `5` LwwRegister, `6` u64, `7` bool, `8` Option, `9` OrSet, `10` LwwMap, `11` Record) |
 //! | rest | the value's body |
 //!
 //! Bodies: `Fixed` is its raw `i32`; `Vec3Fixed` is `x`, `y`, `z`; `Entity` is
@@ -44,10 +44,46 @@
 //! add counters (a count, then `(replica, n)` pairs by replica) and the tombstoned
 //! tags (as a value's tags). `LwwMap<K, V>` is the number of keys (`u32`), then
 //! each key (tag and body, strictly ascending) and its `LwwRegister<Option<V>>`
-//! body: the replicated entries only. The writing replica and its clock are local
+//! body: the replicated entries only. `Record<T>` is `T`'s format identifier (32 bytes), the
+//! length of its bytes (`u32`) and those bytes, as [`PersistRecord`] writes them. The writing replica and its clock are local
 //! to a device, so two devices holding the same map write the same bytes; a map
 //! read back has replica 0 and its clock at its latest timestamp, and
 //! `LwwMap::with_replica` names the device that writes through it next.
+//!
+//! # Records of other crates
+//!
+//! A type of another crate is stored inside this state, alone or in an `OrSet`, `LwwMap`,
+//! `LwwRegister` or `Option`, by implementing [`PersistRecord`] and wrapping the value in
+//! [`Record`]. The type names its own format with a 32-byte identifier and writes its own bytes;
+//! the reader compares the stored identifier with the type's and refuses another one with
+//! [`PersistError::Semantics`] naming both, so a record written in an earlier layout is never read
+//! as the current one. Records add tag 11 to the format and change no earlier byte or identifier.
+//! A release without records, asked for any of its own types, finds tag 11 where it expected that
+//! type's tag and refuses the bytes with [`PersistError::WrongType`] (`stored: 11`); it never
+//! misreads them.
+//!
+//! ```
+//! use alice_sync::crdt::OrSet;
+//! use alice_sync::persist::{decode_state, encode_state, PersistRecord, Record};
+//!
+//! #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+//! struct Note(String);
+//!
+//! impl PersistRecord for Note {
+//!     const FORMAT_ID: [u8; 32] = *b"example.note.v1.................";
+//!     fn encode_record(&self, out: &mut Vec<u8>) {
+//!         out.extend_from_slice(self.0.as_bytes());
+//!     }
+//!     fn decode_record(bytes: &[u8]) -> Result<Self, &'static str> {
+//!         std::str::from_utf8(bytes).map(|s| Self(s.to_owned())).map_err(|_| "not UTF-8")
+//!     }
+//! }
+//!
+//! let mut set = OrSet::new();
+//! set.add(1, Record(Note("1/2".to_owned())));
+//! let back = decode_state::<OrSet<Record<Note>>>(&encode_state(&set)).unwrap();
+//! assert_eq!(back.value.values(), set.values());
+//! ```
 //!
 //! A world is stored as its logical content only: which entities live with
 //! which values, the frame and the seed. Where the entities sit in memory (arena
@@ -175,6 +211,8 @@ pub enum PersistError {
     /// file `mismatch.stored` is the state identifier its full identifier maps to
     /// in [`PERSISTED_FULL_SYNC_SEMANTICS_IDS`], or the full identifier itself
     /// when the table does not hold it.
+    /// For a [`Record`], `mismatch` holds the record's stored format identifier and
+    /// the identifier of the type it was read as.
     Semantics {
         /// The format version in the file's header.
         format: u16,
@@ -729,6 +767,58 @@ impl<K: Persist + Clone + Ord, V: Persist + Clone> Persist for LwwMap<K, V> {
             entries.insert(k, LwwRegister::<Option<V>>::read_body(r)?);
         }
         Ok(Self::from_registers(entries))
+    }
+}
+
+/// A type of another crate that is stored inside ALICE-Sync state, through [`Record`]
+pub trait PersistRecord: Sized {
+    /// Names this type's byte layout. Give a new identifier whenever the layout or the meaning of
+    /// the bytes changes: a record stored under another identifier is refused, never misread.
+    const FORMAT_ID: [u8; 32];
+    /// Appends this value's bytes to `out`.
+    fn encode_record(&self, out: &mut Vec<u8>);
+    /// Rebuilds a value from exactly the bytes [`Self::encode_record`] wrote.
+    ///
+    /// # Errors
+    ///
+    /// Why the bytes are not a value of this type; it becomes [`PersistError::Malformed`].
+    fn decode_record(bytes: &[u8]) -> Result<Self, &'static str>;
+}
+
+/// A value of a [`PersistRecord`] type, as stored ALICE-Sync state holds it (tag 11)
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct Record<T>(pub T);
+
+impl<T: PersistRecord> sealed::Sealed for Record<T> {}
+impl<T: PersistRecord> Persist for Record<T> {
+    const TAG: u8 = 11;
+    fn write_body(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&T::FORMAT_ID);
+        let at = out.len();
+        out.extend_from_slice(&[0; 4]);
+        self.0.encode_record(out);
+        let len = len_u32(out.len() - at - 4);
+        out[at..at + 4].copy_from_slice(&len.to_le_bytes());
+    }
+    fn read_body(r: &mut Reader<'_>) -> Result<Self, PersistError> {
+        let id: [u8; 32] = r
+            .take(32)?
+            .try_into()
+            .map_err(|_| PersistError::Truncated)?;
+        if id != T::FORMAT_ID {
+            return Err(PersistError::Semantics {
+                format: FORMAT_VERSION,
+                mismatch: SemanticsMismatch {
+                    stored: id,
+                    expected: T::FORMAT_ID,
+                },
+            });
+        }
+        let n = r.u32()? as usize;
+        let bytes = r.take(n)?;
+        T::decode_record(bytes)
+            .map(Self)
+            .map_err(PersistError::Malformed)
     }
 }
 

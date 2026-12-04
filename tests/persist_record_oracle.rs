@@ -41,8 +41,11 @@ fn answer_bytes(a: &Answer) -> Vec<u8> {
     out
 }
 
+fn take(b: &[u8], at: usize, n: usize) -> Result<&[u8], &'static str> {
+    b.get(at..at + n).ok_or("answer truncated")
+}
+
 fn parse_answer(b: &[u8]) -> Result<Answer, &'static str> {
-    let take = |b: &[u8], at: usize, n: usize| b.get(at..at + n).ok_or("answer truncated");
     let account = take(b, 0, 1)?[0];
     let item = u32::from_le_bytes(take(b, 1, 4)?.try_into().unwrap());
     let len = u32::from_le_bytes(take(b, 5, 4)?.try_into().unwrap()) as usize;
@@ -146,7 +149,10 @@ fn a_record_is_laid_out_as_the_format_table_says() {
         &[1, 4, 3, 2, 1, 2, 0, 0, 0, b'a', b'b', 1],
     ));
     assert_eq!(encode_state(&Record(a.clone())), expected);
-    assert_eq!(decode_state::<Record<Answer>>(&expected).unwrap().value.0, a);
+    assert_eq!(
+        decode_state::<Record<Answer>>(&expected).unwrap().value.0,
+        a
+    );
 }
 
 #[test]
@@ -215,8 +221,8 @@ fn a_record_is_not_read_as_another_type() {
         set
     });
     assert_eq!(
-        decode_state::<OrSet<u64>>(&in_set),
-        Err(PersistError::WrongType {
+        decode_state::<OrSet<u64>>(&in_set).err(),
+        Some(PersistError::WrongType {
             stored: 11,
             expected: 6,
         })
