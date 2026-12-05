@@ -267,6 +267,6 @@ fn the_identifiers_are_unchanged() {
     );
     assert_eq!(
         hex(&SYNC_SEMANTICS_ID),
-        "9da778c63409a1f9ab9d24b58d8920821a6fb53255cdd8d6bfd3f38efe190f6d"
+        "7484c5c624e1e802501695424a7c86fde386695d9003235804be2b0dc5d9d2a7"
     );
 }

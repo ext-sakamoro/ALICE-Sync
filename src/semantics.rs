@@ -13,7 +13,7 @@
 //! # Hex form
 //!
 //! ```text
-//! 9da778c63409a1f9ab9d24b58d8920821a6fb53255cdd8d6bfd3f38efe190f6d
+//! 7484c5c624e1e802501695424a7c86fde386695d9003235804be2b0dc5d9d2a7
 //! ```
 //!
 //! # Entries
@@ -100,7 +100,7 @@ pub const SYNC_SEMANTICS_PINS: [(&str, [u8; 32]); 7] = [
     ),
     (
         "alice-physics",
-        hex32("07035121d7e6f509101156013afca862f6b3e3782029db9bb003db38e8844e36"),
+        hex32("d81fe378f2c284dd657fc0f83405f5ce97e05e384b3567c823175369474b4bbd"),
     ),
     (
         "alice-analytics",
@@ -111,7 +111,7 @@ pub const SYNC_SEMANTICS_PINS: [(&str, [u8; 32]); 7] = [
 /// The semantics identifier of this crate: the fold of
 /// [`SYNC_SEMANTICS_PINS`] (see the module documentation).
 pub const SYNC_SEMANTICS_ID: [u8; 32] =
-    hex32("9da778c63409a1f9ab9d24b58d8920821a6fb53255cdd8d6bfd3f38efe190f6d");
+    hex32("7484c5c624e1e802501695424a7c86fde386695d9003235804be2b0dc5d9d2a7");
 
 /// Earlier values of [`SYNC_SEMANTICS_ID`] whose pinned bits this release
 /// still reproduces (none yet: this is the first identifier).
