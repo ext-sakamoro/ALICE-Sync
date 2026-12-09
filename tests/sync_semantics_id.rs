@@ -164,3 +164,25 @@ fn every_pin_moves_the_identifier() {
 fn the_previous_list_does_not_contain_the_current_identifier() {
     assert!(!PREVIOUS_SYNC_SEMANTICS_IDS.contains(&SYNC_SEMANTICS_ID));
 }
+
+/// The identifier before the ALICE-Physics relock (its pin d81fe378) is not an earlier identifier
+/// of this release: a peer on it bridges a Physics whose bits this build does not reproduce
+/// (ALICE-Physics lists no earlier identifier), so the Hello refuses it
+#[test]
+fn the_identifier_before_the_physics_relock_is_not_accepted() {
+    let before = "7484c5c624e1e802501695424a7c86fde386695d9003235804be2b0dc5d9d2a7";
+    assert_ne!(hex(&SYNC_SEMANTICS_ID), before);
+    assert!(PREVIOUS_SYNC_SEMANTICS_IDS
+        .iter()
+        .all(|id| hex(id) != before));
+}
+
+#[cfg(feature = "physics")]
+#[test]
+fn the_physics_identifier_before_the_relock_is_not_reproduced_upstream() {
+    let before = "d81fe378f2c284dd657fc0f83405f5ce97e05e384b3567c823175369474b4bbd";
+    assert_ne!(hex(&alice_physics::PHYSICS_SEMANTICS_ID), before);
+    assert!(alice_physics::PREVIOUS_PHYSICS_SEMANTICS_IDS
+        .iter()
+        .all(|id| hex(id) != before));
+}
