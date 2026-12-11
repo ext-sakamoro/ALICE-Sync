@@ -46,7 +46,7 @@ impl Replica {
             match *op {
                 Op::Inc { replica, by } => self.g.increment_by(u64::from(replica), u64::from(by)),
                 Op::Dec { replica } => self.pn.decrement(u64::from(replica)),
-                Op::Set { value, ts } => self.reg.set_at(value, u64::from(ts)),
+                Op::Set { value, ts } => self.reg.set_at(value, u64::from(ts), id),
                 Op::Add { replica, value } => self.set.add(u64::from(replica) * 4 + id, value),
                 Op::Remove { value } => self.set.remove(&value),
                 Op::MapInsert { key, value } => self.map.insert(key, value),
