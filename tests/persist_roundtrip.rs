@@ -139,7 +139,7 @@ fn world_state_round_trips_with_its_live_entities_and_id_map() {
 fn register_of_a_position_round_trips() {
     use alice_sync::crdt::LwwRegister;
     let mut r = LwwRegister::new(Vec3Fixed::from_f32(3.0, 4.0, -5.0), 9);
-    r.set_at(Vec3Fixed::from_f32(-1.0, 0.5, 2.0), 41);
+    r.set_at(Vec3Fixed::from_f32(-1.0, 0.5, 2.0), 41, 9);
     let back = roundtrip(&r);
     assert_eq!(back.value, r.value);
     assert_eq!(

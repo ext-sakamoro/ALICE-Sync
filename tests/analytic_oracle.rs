@@ -324,8 +324,8 @@ mod async_laws {
         // LWW: the larger Lamport timestamp wins regardless of merge order
         let mut r1 = LwwRegister::new("old", 1);
         let mut r2 = LwwRegister::new("new", 2);
-        r1.set_at("old", 5);
-        r2.set_at("new", 9);
+        r1.set_at("old", 5, 1);
+        r2.set_at("new", 9, 2);
         let mut m12 = r1.clone();
         m12.merge(&r2);
         let mut m21 = r2.clone();

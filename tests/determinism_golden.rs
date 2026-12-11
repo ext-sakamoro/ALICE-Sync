@@ -242,8 +242,8 @@ fn golden_crdt() {
 
     let mut r1 = LwwRegister::new(10_i32, 1);
     let mut r2 = LwwRegister::new(20_i32, 2);
-    r1.set_at(11, 5);
-    r2.set_at(21, 5); // tie on timestamp: higher replica id wins
+    r1.set_at(11, 5, 1);
+    r2.set_at(21, 5, 2); // tie on timestamp: higher replica id wins
     r1.merge(&r2);
     out.extend_from_slice(&r1.value.to_le_bytes());
     out.extend_from_slice(&r1.timestamp.to_le_bytes());

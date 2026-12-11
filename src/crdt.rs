@@ -44,8 +44,16 @@ pub trait CrdtMergeable {
 
 /// Last-Writer-Wins Register.
 ///
-/// Stores a single value. Concurrent writes resolve by highest timestamp.
-/// Ties broken by highest replica ID.
+/// Stores a single value with the Lamport timestamp and the replica id of the write that set it. Concurrent
+/// writes resolve by the highest timestamp, ties by the highest replica id, and a tie on both by the greater
+/// value. Every write names its writer ([`Self::set`], [`Self::set_at`]): replicas converge when each
+/// (timestamp, writer) pair is written once (Shapiro et al. 2011, section 3.2.2), so a replica writes with its
+/// own id and never keeps the id of a write it merged. The register does not hold its own replica's id: that
+/// lives with the caller, as in [`LwwMap`].
+///
+/// `merge` needs `V: Ord`: two copies of one replica (a restored backup, a cloned state) can write
+/// different values at the same timestamp, and only an order on the values makes every replica keep the same
+/// one whatever the merge order.
 ///
 /// Use for: entity position, device status, configuration values.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -66,24 +74,28 @@ impl<V: Clone> LwwRegister<V> {
         }
     }
 
-    /// Set a new value (increments timestamp)
-    pub fn set(&mut self, value: V) {
+    /// Set a new value written by `writer` (this replica's id), one past the latest timestamp this register has
+    /// seen
+    pub fn set(&mut self, value: V, writer: ReplicaId) {
         self.timestamp += 1;
         self.value = value;
+        self.replica_id = writer;
     }
 
-    /// Set with explicit timestamp
-    pub fn set_at(&mut self, value: V, timestamp: LamportTs) {
+    /// Set a value written by `writer` (this replica's id) at an explicit timestamp
+    pub fn set_at(&mut self, value: V, timestamp: LamportTs, writer: ReplicaId) {
         self.timestamp = timestamp;
         self.value = value;
+        self.replica_id = writer;
     }
 }
 
-impl<V: Clone> CrdtMergeable for LwwRegister<V> {
+impl<V: Clone + Ord> CrdtMergeable for LwwRegister<V> {
     fn merge(&mut self, other: &Self) {
-        if other.timestamp > self.timestamp
-            || (other.timestamp == self.timestamp && other.replica_id > self.replica_id)
-        {
+        let wins = (other.timestamp, other.replica_id) > (self.timestamp, self.replica_id)
+            || ((other.timestamp, other.replica_id) == (self.timestamp, self.replica_id)
+                && other.value > self.value);
+        if wins {
             self.value = other.value.clone();
             self.timestamp = other.timestamp;
             self.replica_id = other.replica_id;
@@ -389,16 +401,14 @@ impl<K: Clone + Ord, V: Clone> LwwMap<K, V> {
             .entries
             .entry(key)
             .or_insert_with(|| LwwRegister::new(None, self.replica_id));
-        register.set_at(Some(value), self.clock);
-        register.replica_id = self.replica_id;
+        register.set_at(Some(value), self.clock, self.replica_id);
     }
 
     /// Remove a key (tombstone — sets value to None with higher timestamp)
     pub fn remove(&mut self, key: &K) {
         self.clock += 1;
         if let Some(register) = self.entries.get_mut(key) {
-            register.set_at(None, self.clock);
-            register.replica_id = self.replica_id;
+            register.set_at(None, self.clock, self.replica_id);
         }
     }
 
@@ -476,7 +486,7 @@ impl<K: Clone + Ord, V: Clone> LwwMap<K, V> {
     }
 }
 
-impl<K: Clone + Ord, V: Clone> CrdtMergeable for LwwMap<K, V> {
+impl<K: Clone + Ord, V: Clone + Ord> CrdtMergeable for LwwMap<K, V> {
     fn merge(&mut self, other: &Self) {
         for (key, other_reg) in &other.entries {
             let local_reg = self
@@ -502,7 +512,7 @@ mod tests {
     #[test]
     fn test_lww_register_basic() {
         let mut reg = LwwRegister::new(0i32, 1);
-        reg.set(42);
+        reg.set(42, 1);
         assert_eq!(reg.value, 42);
         assert_eq!(reg.timestamp, 1);
     }
@@ -510,11 +520,11 @@ mod tests {
     #[test]
     fn test_lww_register_merge_higher_ts_wins() {
         let mut a = LwwRegister::new(10, 1);
-        a.set(20); // ts=1
+        a.set(20, 1); // ts=1
 
         let mut b = LwwRegister::new(10, 2);
-        b.set(30);
-        b.set(40); // ts=2
+        b.set(30, 2);
+        b.set(40, 2); // ts=2
 
         a.merge(&b);
         assert_eq!(a.value, 40);
@@ -523,13 +533,136 @@ mod tests {
     #[test]
     fn test_lww_register_merge_tie_breaks_by_replica() {
         let mut a = LwwRegister::new(0, 1);
-        a.set_at(10, 5);
+        a.set_at(10, 5, 1);
 
         let mut b = LwwRegister::new(0, 2);
-        b.set_at(20, 5); // same ts, higher replica
+        b.set_at(20, 5, 2); // same ts, higher replica
 
         a.merge(&b);
         assert_eq!(a.value, 20); // replica 2 wins
+    }
+
+    /// Shapiro et al. 2011 section 3.2.2: a write carries its writer's id. Here A (1) merges B's write (ts 1,
+    /// writer 2), then A and B each write a different value; both writes are (ts 2) and each carries its own
+    /// writer, so merging in either order gives both replicas the same value (B's, the higher writer id)
+    #[test]
+    fn lww_register_writes_carry_their_writer_and_converge() {
+        let mut a = LwwRegister::new(0, 1);
+        let mut b = LwwRegister::new(0, 2);
+        b.set(5, 2);
+        a.merge(&b);
+        a.set(10, 1);
+        b.set(20, 2);
+        assert_eq!((a.timestamp, a.replica_id), (2, 1));
+        assert_eq!((b.timestamp, b.replica_id), (2, 2));
+        let (mut ab, mut ba) = (a.clone(), b.clone());
+        ab.merge(&b);
+        ba.merge(&a);
+        assert_eq!((ab.value, ab.timestamp, ab.replica_id), (20, 2, 2));
+        assert_eq!((ba.value, ba.timestamp, ba.replica_id), (20, 2, 2));
+        // the reverse order of the writes after the first merge gives the same result
+        let mut a = LwwRegister::new(0, 1);
+        let mut b = LwwRegister::new(0, 2);
+        b.set(5, 2);
+        a.merge(&b);
+        b.set(20, 2);
+        a.set(10, 1);
+        b.merge(&a);
+        a.merge(&b);
+        assert_eq!((a.value, b.value), (20, 20));
+    }
+
+    /// Two copies of one replica that write different values at the same timestamp: the greater value wins in
+    /// either merge order
+    #[test]
+    fn lww_register_tie_on_timestamp_and_writer_is_broken_by_the_value() {
+        let mut a = LwwRegister::new(0, 7);
+        let mut b = a.clone();
+        a.set(3, 7);
+        b.set(9, 7);
+        let (mut ab, mut ba) = (a.clone(), b.clone());
+        ab.merge(&b);
+        ba.merge(&a);
+        assert_eq!((ab.value, ba.value), (9, 9));
+    }
+
+    /// Convergence over many seeded runs: three replicas (registers and maps) apply random writes and random
+    /// pairwise merges, then every replica merges every other in a random order; all end equal. Each run counts
+    /// the writes and merges it made, and a run with none of either fails
+    #[test]
+    fn lww_register_and_map_converge_under_random_op_and_merge_orders() {
+        struct Rng(u64);
+        impl Rng {
+            fn next(&mut self) -> u64 {
+                // splitmix64
+                self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+                let mut z = self.0;
+                z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+                z ^ (z >> 31)
+            }
+            fn below(&mut self, n: u64) -> usize {
+                usize::try_from(self.next() % n).unwrap()
+            }
+        }
+        let (mut writes, mut merges) = (0u64, 0u64);
+        for seed in 0..500u64 {
+            let mut rng = Rng(seed);
+            let mut regs: Vec<LwwRegister<u8>> =
+                (1..=3).map(|id| LwwRegister::new(0, id)).collect();
+            let mut maps: Vec<LwwMap<u8, u8>> = (1..=3).map(LwwMap::new).collect();
+            for _ in 0..40 {
+                let i = rng.below(3);
+                match rng.below(4) {
+                    0 | 1 => {
+                        let v = u8::try_from(rng.below(4)).unwrap();
+                        let id = u64::try_from(i).unwrap() + 1;
+                        regs[i].set(v, id);
+                        let key = u8::try_from(rng.below(3)).unwrap();
+                        if v == 0 {
+                            maps[i].remove(&key);
+                        } else {
+                            maps[i].insert(key, v);
+                        }
+                        writes += 1;
+                    }
+                    _ => {
+                        let j = rng.below(3);
+                        let (r, m) = (regs[j].clone(), maps[j].clone());
+                        regs[i].merge(&r);
+                        maps[i].merge(&m);
+                        merges += 1;
+                    }
+                }
+            }
+            for _ in 0..2 {
+                for _ in 0..6 {
+                    let (i, j) = (rng.below(3), rng.below(3));
+                    let (r, m) = (regs[j].clone(), maps[j].clone());
+                    regs[i].merge(&r);
+                    maps[i].merge(&m);
+                }
+                for i in 0..3 {
+                    for j in 0..3 {
+                        let (r, m) = (regs[j].clone(), maps[j].clone());
+                        regs[i].merge(&r);
+                        maps[i].merge(&m);
+                    }
+                }
+            }
+            for i in 1..3 {
+                assert_eq!(
+                    (regs[i].value, regs[i].timestamp, regs[i].replica_id),
+                    (regs[0].value, regs[0].timestamp, regs[0].replica_id),
+                    "seed {seed}: register {i}"
+                );
+                assert_eq!(maps[i].entries(), maps[0].entries(), "seed {seed}: map {i}");
+            }
+        }
+        assert!(
+            writes > 1000 && merges > 1000,
+            "writes {writes}, merges {merges}"
+        );
     }
 
     // --- G-Counter ---
