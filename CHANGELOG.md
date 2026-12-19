@@ -5,6 +5,7 @@ All notable changes to ALICE-Sync will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+- CI: fuzz の crash で job を red にする (run の step の continue-on-error を外した、crash の artifact は従来どおり upload し、error の注記で知らせる) `scripts/preflight.sh` は workflow から作り直した
 - **Breaking:** `LwwRegister` の書き込みは書いた replica の id を必ず持つ: `set(value, writer)` / `set_at(value, timestamp, writer)` (以前は `set(value)` が timestamp だけを進め、`merge` で相手の id を受け取った register が次に書くと相手の id のまま書き、2 つの replica が同じ (timestamp, id) で違う値を持って永久に食い違った) 収束の条件は書き込みの (timestamp, 書いた replica の id) が一意であること (Shapiro et al. 2011 3.2.2 節) register は自分の id を持たず、呼び出し側 (`LwwMap` と同じ) が渡す 保存形式 (type tag 5) と識別子は変わらない (golden の scenario は同じ id で書くので bytes も同じ)
   - **Breaking:** `merge` は `V: Ord` を求める (`LwwRegister` と `LwwMap`): 1 つの replica の複製 (戻した backup など) が同じ timestamp で違う値を書いた時に、大きい値を残してどの merge 順でも同じ値にするため `Entity` / `WorldState` の register は保存はできるが merge はできない (merge している呼び出しは無い)
   - `SYNC_SEMANTICS_ID` / 保存状態の識別子は動かさない: 識別子は golden の scenario (tests/determinism_golden.rs) の bytes と保存形式を指す golden は (timestamp, id) の同点を含まず bytes は同じ 値で決まるようになった同点は、以前は merge の順で結果が変わり収束しなかった状態だけで、収束していた状態の merge の結果は変わらない
